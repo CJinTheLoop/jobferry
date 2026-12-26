@@ -1,0 +1,57 @@
+# Jobferry and its own Postgres. Put POSTGRES_PASSWORD and STATUS_PASSWORD in .env (see .env.example).
+services:
+  jobferry:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://queue:${POSTGRES_PASSWORD:?set it}@jobferry-db:5432/queue
+      STATUS_PASSWORD: ${STATUS_PASSWORD:?set it}
+    depends_on:
+      jobferry-db: { condition: service_healthy }
+    # This computer only. Do not put it on the internet: your apps are the only ones that need it.
+    ports: ["127.0.0.1:8080:8080"]
+    # Lets it call an app that runs on this computer, outside Docker: http://host.docker.internal:<port>
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks: [default, jobferry-db]
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 30s # longer than SHUTDOWN_GRACE_S (20) plus the time to hand jobs back
+    mem_limit: 256m
+    cpus: 1
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+  jobferry-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # The settings the load test ran with. synchronous_commit stays on: an accepted job must survive a power cut.
+    command: postgres -c shared_buffers=96MB -c work_mem=4MB -c maintenance_work_mem=32MB -c max_wal_size=512MB
+    environment:
+      POSTGRES_USER: queue
+      POSTGRES_DB: queue
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it}
+    volumes: [jobferry-data:/var/lib/postgresql/data]
+    networks: [jobferry-db]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "queue", "-d", "queue"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: 60s
+    shm_size: 128m
+    mem_limit: 512m
+    cpus: 1
+    logging: *logging
+
+networks:
+  jobferry-db: { internal: true } # Postgres is reachable by Jobferry only
+
+volumes:
+  jobferry-data:

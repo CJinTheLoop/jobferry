@@ -1,0 +1,30 @@
+{
+  "name": "jobferry",
+  "version": "0.1.0",
+  "description": "A free, self-hosted alternative to Inngest: background jobs over plain HTTP, with one Node process and Postgres.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CJinTheLoop/jobferry.git"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "cli": "node src/cli.ts",
+    "test": "node test/pg.ts node --test --test-concurrency=2 'test/*.test.ts'",
+    "load": "node test/pg.ts node load/load.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.1.2"
+  }
+}

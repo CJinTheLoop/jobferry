@@ -1,0 +1,35 @@
+name: test
+on: [push, pull_request]
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+        env: { PG_BIN: /usr/lib/postgresql/16/bin }
+  quick-start: # the steps of the README, with the real containers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: |
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" > .env
+          echo "STATUS_PASSWORD=$(openssl rand -hex 16)" >> .env
+          docker compose up -d --build --wait
+          curl -sf http://127.0.0.1:8080/health
+          docker compose exec -T jobferry node src/cli.ts add myapp http://host.docker.internal:8000 > app.txt
+          QUEUE_SECRET=$(sed -n 's/^Signing secret: //p' app.txt) PORT=8000 node examples/handler.ts > handler.log 2>&1 &
+          sleep 2
+          KEY=$(sed -n 's/^API key: *//p' app.txt)
+          curl -sf http://127.0.0.1:8080/v1/jobs -H "Authorization: Bearer $KEY" \
+            -d '{"queue": "ai-scoring", "path": "/queue/score", "key": "customer-42", "payload": {"lead_id": 7}}' > /dev/null
+          for i in $(seq 20); do curl -sf http://127.0.0.1:8080/v1/jobs?queue=ai-scoring -H "Authorization: Bearer $KEY" | grep -q '"state":"done"' && exit 0; sleep 1; done
+          cat handler.log; docker compose logs jobferry; exit 1
